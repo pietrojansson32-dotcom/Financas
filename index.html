@@ -1,0 +1,331 @@
+```react
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  PlusCircle, 
+  MinusCircle, 
+  Trash2, 
+  Wallet, 
+  TrendingUp, 
+  TrendingDown, 
+  PieChart, 
+  Calendar,
+  X
+} from 'lucide-react';
+
+/**
+ * App Component
+ * Gerenciador de finanças pessoais completo em um único arquivo.
+ */
+export default function App() {
+  // Estado para armazenar as transações
+  const [transactions, setTransactions] = useState(() => {
+    const saved = localStorage.getItem('finance_data');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  // Estados do formulário
+  const [description, setDescription] = useState('');
+  const [amount, setAmount] = useState('');
+  const [type, setType] = useState('income'); // 'income' ou 'expense'
+  const [category, setCategory] = useState('Geral');
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // Salvar no localStorage sempre que houver mudanças
+  useEffect(() => {
+    localStorage.setItem('finance_data', JSON.stringify(transactions));
+  }, [transactions]);
+
+  // Cálculos de saldo
+  const totals = useMemo(() => {
+    return transactions.reduce(
+      (acc, transaction) => {
+        if (transaction.type === 'income') {
+          acc.income += transaction.amount;
+          acc.total += transaction.amount;
+        } else {
+          acc.expense += transaction.amount;
+          acc.total -= transaction.amount;
+        }
+        return acc;
+      },
+      { income: 0, expense: 0, total: 0 }
+    );
+  }, [transactions]);
+
+  // Agrupamento por categoria para o "gráfico"
+  const categoryData = useMemo(() => {
+    const expenses = transactions.filter(t => t.type === 'expense');
+    const categories = {};
+    expenses.forEach(t => {
+      categories[t.category] = (categories[t.category] || 0) + t.amount;
+    });
+    return Object.entries(categories).sort((a, b) => b[1] - a[1]);
+  }, [transactions]);
+
+  const addTransaction = (e) => {
+    e.preventDefault();
+    if (!description || !amount) return;
+
+    const newTransaction = {
+      id: crypto.randomUUID(),
+      description,
+      amount: parseFloat(amount),
+      type,
+      category,
+      date: new Date().toISOString(),
+    };
+
+    setTransactions([newTransaction, ...transactions]);
+    setDescription('');
+    setAmount('');
+    setIsModalOpen(false);
+  };
+
+  const deleteTransaction = (id) => {
+    setTransactions(transactions.filter((t) => t.id !== id));
+  };
+
+  const formatCurrency = (value) => {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    }).format(value);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans pb-20">
+      {/* Header */}
+      <header className="bg-indigo-600 text-white pt-8 pb-16 px-4 shadow-lg">
+        <div className="max-w-4xl mx-auto flex justify-between items-center">
+          <div>
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <Wallet className="w-8 h-8" />
+              Minhas Finanças
+            </h1>
+            <p className="text-indigo-100 opacity-80 text-sm">Controle seu dinheiro com facilidade</p>
+          </div>
+          <button 
+            onClick={() => setIsModalOpen(true)}
+            className="bg-white text-indigo-600 p-3 rounded-full shadow-md active:scale-95 transition-transform"
+          >
+            <PlusCircle className="w-6 h-6" />
+          </button>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-4 -mt-10 space-y-6">
+        {/* Resumo de Saldos */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <div className="flex justify-between items-start mb-2">
+              <span className="text-slate-500 text-sm font-medium">Saldo Total</span>
+              <div className="p-2 bg-indigo-50 rounded-lg text-indigo-600">
+                <Wallet size={20} />
+              </div>
+            </div>
+            <h2 className={`text-2xl font-bold ${totals.total >= 0 ? 'text-slate-800' : 'text-red-500'}`}>
+              {formatCurrency(totals.total)}
+            </h2>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <div className="flex justify-between items-start mb-2">
+              <span className="text-slate-500 text-sm font-medium">Receitas</span>
+              <div className="p-2 bg-emerald-50 rounded-lg text-emerald-600">
+                <TrendingUp size={20} />
+              </div>
+            </div>
+            <h2 className="text-2xl font-bold text-emerald-600">
+              {formatCurrency(totals.income)}
+            </h2>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <div className="flex justify-between items-start mb-2">
+              <span className="text-slate-500 text-sm font-medium">Despesas</span>
+              <div className="p-2 bg-rose-50 rounded-lg text-rose-600">
+                <TrendingDown size={20} />
+              </div>
+            </div>
+            <h2 className="text-2xl font-bold text-rose-600">
+              {formatCurrency(totals.expense)}
+            </h2>
+          </div>
+        </div>
+
+        {/* Distribuição por Categoria (Visual) */}
+        {categoryData.length > 0 && (
+          <section className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+              <PieChart className="w-5 h-5 text-indigo-500" />
+              Gastos por Categoria
+            </h3>
+            <div className="space-y-4">
+              {categoryData.map(([cat, val]) => (
+                <div key={cat} className="space-y-1">
+                  <div className="flex justify-between text-sm">
+                    <span className="font-medium text-slate-700">{cat}</span>
+                    <span className="text-slate-500">{formatCurrency(val)}</span>
+                  </div>
+                  <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                    <div 
+                      className="bg-indigo-500 h-full rounded-full" 
+                      style={{ width: `${Math.min((val / totals.expense) * 100, 100)}%` }}
+                    ></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Lista de Transações */}
+        <section className="space-y-3">
+          <h3 className="text-lg font-semibold flex items-center gap-2 text-slate-800">
+            <Calendar className="w-5 h-5 text-indigo-500" />
+            Atividades Recentes
+          </h3>
+          
+          {transactions.length === 0 ? (
+            <div className="text-center py-12 bg-white rounded-2xl border-2 border-dashed border-slate-200">
+              <p className="text-slate-400">Nenhuma transação registrada.</p>
+              <button 
+                onClick={() => setIsModalOpen(true)}
+                className="mt-2 text-indigo-600 font-medium hover:underline"
+              >
+                Adicionar primeira movimentação
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {transactions.map((t) => (
+                <div 
+                  key={t.id} 
+                  className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between group animate-in fade-in slide-in-from-bottom-2 duration-300"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className={`p-3 rounded-full ${t.type === 'income' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
+                      {t.type === 'income' ? <PlusCircle size={20} /> : <MinusCircle size={20} />}
+                    </div>
+                    <div>
+                      <p className="font-semibold text-slate-800 leading-tight">{t.description}</p>
+                      <div className="flex gap-2 items-center">
+                        <span className="text-xs font-medium px-2 py-0.5 bg-slate-100 text-slate-500 rounded-md capitalize">
+                          {t.category}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {new Date(t.date).toLocaleDateString('pt-BR')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <span className={`font-bold ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {t.type === 'income' ? '+' : '-'} {formatCurrency(t.amount)}
+                    </span>
+                    <button 
+                      onClick={() => deleteTransaction(t.id)}
+                      className="text-slate-300 hover:text-rose-500 transition-colors p-1"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Modal de Cadastro */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl animate-in slide-in-from-bottom-full duration-300">
+            <div className="p-6">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-xl font-bold text-slate-800">Nova Transação</h2>
+                <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+                  <X size={24} />
+                </button>
+              </div>
+
+              <form onSubmit={addTransaction} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-600 mb-1">Tipo</label>
+                  <div className="flex bg-slate-100 p-1 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => setType('income')}
+                      className={`flex-1 py-2 rounded-lg text-sm font-bold transition-all ${type === 'income' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500'}`}
+                    >
+                      Receita
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setType('expense')}
+                      className={`flex-1 py-2 rounded-lg text-sm font-bold transition-all ${type === 'expense' ? 'bg-white text-rose-600 shadow-sm' : 'text-slate-500'}`}
+                    >
+                      Despesa
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-600 mb-1">Descrição</label>
+                  <input
+                    type="text"
+                    required
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Ex: Salário, Aluguel, Mercado"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600 mb-1">Valor (R$)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      placeholder="0,00"
+                      className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600 mb-1">Categoria</label>
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all bg-white"
+                    >
+                      <option>Geral</option>
+                      <option>Alimentação</option>
+                      <option>Lazer</option>
+                      <option>Transporte</option>
+                      <option>Saúde</option>
+                      <option>Educação</option>
+                      <option>Moradia</option>
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full bg-indigo-600 text-white font-bold py-4 rounded-xl shadow-lg shadow-indigo-200 hover:bg-indigo-700 active:scale-[0.98] transition-all mt-4"
+                >
+                  Confirmar Transação
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+```
